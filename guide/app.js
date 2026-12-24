@@ -1,9 +1,66 @@
 (function(){
 "use strict";
-const G=window.GUIDE, P=G.properties, TZ="Australia/Brisbane";
-P.forEach(p=>{const m=p.media;if(m&&m.gb){m.gallery=m.gn.map(n=>{const k=n.lastIndexOf(".");return{s:m.gb+n.slice(0,k)+"_800x600"+n.slice(k),l:m.gb+n}})}if(m&&!m.gallery)m.gallery=[];});
+const TZ="Australia/Brisbane";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hidePdf=()=>{const a=$("#pdfLink");a.hidden=true;a.removeAttribute("href")};
+function message(title,body){
+  hidePdf();
+  for(const i of ["#dayFilters","#dayHeading","#dayCount","#splitCounts"])$(i).hidden=true;
+  $("#totalOpens").textContent="";
+  $("#openList").innerHTML=`<div class="empty-state" role="status"><p class="es-title">${esc(title)}</p><p class="es-body">${esc(body)}</p></div>`;
+}
+const unavailable=()=>message("Checking the inspection times","We can’t confirm the schedule right now. Please check the listing or try again later.");
+const G=window.GUIDE;
+const validDay=d=>typeof d==="string"&&/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00Z"))&&new Date(d+"T00:00Z").toISOString().slice(0,10)===d;
+const bneDate=ms=>new Date(ms+36000000).toISOString().slice(0,10);
+const nowDate=bneDate(Date.now());
+const sunday=new Date(nowDate+"T00:00Z");sunday.setUTCDate(sunday.getUTCDate()+((7-sunday.getUTCDay())%7));
+const offices=["NGU Ipswich","NGU Ipswich Central","NGU Booval","NGU Karalee","NGU Brisbane West (Forest Lake)"];
+if(!G||!Array.isArray(G.properties)||!Array.isArray(G.days)||G.days.length!==2||!G.days.every(validDay)||
+   G.days[1]!==sunday.toISOString().slice(0,10)||Date.parse(G.days[1])-Date.parse(G.days[0])!==86400000||
+   !Number.isFinite(Date.parse(G.updatedAt))||!/(?:Z|\+10:00)$/.test(G.updatedAt)||Date.parse(G.updatedAt)>Date.now()+300000||
+   !Array.isArray(G.offices)||G.offices.length!==5||!offices.every(o=>G.offices.includes(o))||G.coverageVerified===false)return unavailable();
+const ageLimit=Date.parse(G.updatedAt)+86400000;
+let stale=Date.now()>=ageLimit;
+const idSet=new Set(),addressSet=new Set(),P=[],allSlots=[];
+const good=v=>typeof v==="string"&&v.trim()!=="";
+const allowedSite=s=>/^https:\/\/(?:nguipswich|nguipswichcentral|ngubooval|ngukaralee|ngubrisbanewest|ngurealestate)\.com\.au\/[^\s<>"'\\]+$/i.test(s);
+if(G.enquiries){
+ const e=G.enquiries;
+ if(typeof e!=="object"||(e.name&&typeof e.name!=="string")||
+    (e.phone&&(typeof e.phone!=="string"||!/^[+\d ()-]+$/.test(e.phone)))||
+    (e.email&&(typeof e.email!=="string"||!/^[\w.+-]+@[\w.-]+\.[a-z]+$/i.test(e.email))))return unavailable();
+}
+for(const source of G.properties){
+ if(!source||!/^\d+$/.test(String(source.id))||!good(source.streetAddress)||!good(source.suburb)||
+    !good(source.priceDisplay)||!offices.includes(source.office)||!Array.isArray(source.sessions)||!source.sessions.length||!allowedSite(source.listingUrl))return unavailable();
+ const id=String(source.id),loc=(source.streetAddress+"|"+source.suburb).trim().replace(/\s+/g," ").toLowerCase();
+ if(idSet.has(id)||addressSet.has(loc))return unavailable();
+ idSet.add(id);addressSet.add(loc);
+ const p={...source,id,number:Number.isInteger(source.number)&&source.number>0?source.number:P.length+1,sessions:[]};
+ const md=source.media||{},gallery=[],plans=[];
+ const prefix=String(md.gb||"").match(/^https:\/\/au-crm\.cdns\.rexsoftware\.com\/app\/livestore\/accounts\/\d+\/listings\/(\d+)\/images\/$/);
+ if(prefix&&prefix[1]===id&&Array.isArray(md.gn))for(const fn of md.gn){
+  if(typeof fn!=="string"||!/^[\w.-]+\.(?:jpe?g|png|webp)$/i.test(fn))continue;
+  const at=fn.lastIndexOf(".");
+  gallery.push({s:md.gb+fn.slice(0,at)+"_800x600"+fn.slice(at),l:md.gb+fn});
+ }
+ if(Array.isArray(md.plans))for(const plan of md.plans){
+   if(plan&&typeof plan.u==="string"&&plan.u.startsWith("media/"+id+"/")&&/^media\/\d+\/plan-\d+\.webp$/.test(plan.u))plans.push({u:plan.u});
+ }
+ p.media={gallery,plans};
+ const times=new Set();
+ for(const s of source.sessions){
+  if(!s||!G.days.includes(s.date))return unavailable();
+  const valid=t=>typeof t==="string"&&/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:00(?:\+10:00|Z)$/.test(t)&&Number.isFinite(Date.parse(t))&&bneDate(Date.parse(t))===s.date;
+  if(!valid(s.start)||!valid(s.end)||Date.parse(s.start)>=Date.parse(s.end)||times.has(Date.parse(s.start)))return unavailable();
+  times.add(Date.parse(s.start));p.sessions.push(s);allSlots.push({p,s});
+ }
+ p.sessions.sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+ P.push(p);
+}
+if(!allSlots.length&&(G.coverageVerified!==true||stale))return unavailable();
 const fmt=(iso,o)=>new Intl.DateTimeFormat("en-AU",Object.assign({timeZone:TZ},o)).format(new Date(iso));
 const hm=iso=>fmt(iso,{hour:"numeric",minute:"2-digit",hour12:true}).replace(/\s?(am|pm)/i,m=>" "+m.trim().toLowerCase());
 const range=s=>{const a=hm(s.start),b=hm(s.end);const ap=a.slice(-2)===b.slice(-2);return (ap?a.slice(0,-3):a)+"–"+b;};
@@ -14,27 +71,49 @@ car:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.
 land:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z M4 9h4M16 4v4M20 15h-4M9 20v-4"/></svg>'};
 const facts=p=>[["bed",p.beds,"bedrooms"],["bath",p.baths,"bathrooms"],["car",p.cars,"car spaces"],["land",p.land,"land"]]
   .filter(f=>f[1]!==null&&f[1]!==undefined&&f[1]!=="").map(f=>`<span title="${f[2]}">${ICON[f[0]]}<span class="sr-only">${f[2]} </span>${esc(f[1])}</span>`).join("");
-// sessions flattened
-const sessions=[];P.forEach(p=>p.sessions.forEach(s=>sessions.push({p,s})));
-sessions.sort((a,b)=>a.s.start.localeCompare(b.s.start)||a.p.number-b.p.number);
-const EMPTY=!sessions.length;
-const days=EMPTY?G.days.slice():G.days.filter(d=>sessions.some(x=>x.s.date===d));
-// header
-const nS=sessions.length,nP=P.length;
-$("#totalOpens").innerHTML=`<strong>${nS}</strong> open home${nS===1?"":"s"}`;
-{const mo=d=>fmt(d+"T12:00:00+10:00",{month:"long"}),wd=d=>fmt(d+"T12:00:00+10:00",{weekday:"long"})+" "+fmt(d+"T12:00:00+10:00",{day:"numeric"});
- const same=days.every(d=>mo(d)===mo(days[0]));
- $("#weekendDates").textContent=(same?days.map(wd).join(" & ")+" "+mo(days[0]):days.map(d=>wd(d)+" "+mo(d)).join(" & "))+" "+days[days.length-1].slice(0,4);}
-if(EMPTY)$("#splitCounts").innerHTML="";else $("#splitCounts").innerHTML=`<span><b>${nP}</b> propert${nP===1?"y":"ies"}</span>`+days.map(d=>{const n=sessions.filter(x=>x.s.date===d).length;return `<span><b>${n}</b> ${fmt(d+"T12:00:00+10:00",{weekday:"short"})}</span>`}).join("");
-$("#lastUpdated").textContent="Last updated "+fmt(G.updatedAt,{day:"numeric",month:"short",year:"numeric"})+", "+hm(G.updatedAt);
-$("#officeScope").textContent="Listings from "+G.offices.slice(0,-1).join(", ")+" and "+G.offices.slice(-1)+".";
-if(G.pdf)$("#pdfLink").href=G.pdf;else $("#pdfLink").style.display="none";
+const sessions=[],days=[];
+let current=null,expires=0,prevState="";
+function updateSchedule(){
+ clearTimeout(expires);
+ const now=Date.now();
+ const up=allSlots.filter(x=>Date.parse(x.s.end)>now);
+ const state=up.length+"|"+(now>=ageLimit)+"|"+bneDate(now);
+ const boundaries=up.map(x=>Date.parse(x.s.end));
+ if(ageLimit>now)boundaries.push(ageLimit);
+ if(boundaries.length)expires=setTimeout(updateSchedule,Math.min(2147483600,Math.min(...boundaries)-now+25));
+ if(state===prevState)return;
+ prevState=state;stale=now>=ageLimit;
+ if(fd.open)fd.close();if(pd.open)pd.close();
+ closeDetail();
+ sessions.splice(0,sessions.length,...up.sort((a,b)=>Date.parse(a.s.start)-Date.parse(b.s.start)||a.p.number-b.p.number));
+ for(const p of P)p.sessions=sessions.filter(x=>x.p===p).map(x=>x.s);
+ days.splice(0,days.length,...G.days.filter(d=>sessions.some(x=>x.s.date===d)));
+ const nS=sessions.length,nP=new Set(sessions.map(x=>x.p.id)).size;
+ $("#weekendDates").textContent=(days.length?days:G.days).map(d=>fmt(d+"T12:00+10:00",{weekday:"long",day:"numeric",month:"long"})).join(" & ")+" "+G.days[1].slice(0,4);
+ $("#lastUpdated").textContent=(stale?"Check times with the listing agent. ":"")+"Last updated "+fmt(G.updatedAt,{day:"numeric",month:"short",year:"numeric"})+", "+hm(G.updatedAt)+" Brisbane time";
+ $("#officeScope").textContent="Listings from "+G.offices.slice(0,-1).join(", ")+" and "+G.offices.slice(-1)+".";
+ hidePdf();
+ if(bneDate(now)>G.days[1])return unavailable();
+ if(!nS){
+   if(allSlots.length)return message("This weekend’s inspections have finished","Please check back for the next inspection schedule.");
+   if(stale)return unavailable();
+   return message("No open homes listed yet","Check back soon for this weekend’s inspections.");
+ }
+ if(nS===allSlots.length&&!stale&&/^brochures\/NGU-Ipswich-Open-Homes-Daily-Guide\.pdf(?:\?v=[a-f\d]+)?$/i.test(G.pdf||"")){
+    $("#pdfLink").href=G.pdf;$("#pdfLink").hidden=false;
+ }
+ for(const i of ["#dayFilters","#dayHeading","#dayCount","#splitCounts"])$(i).hidden=false;
+ $("#totalOpens").innerHTML=`<strong>${nS}</strong> open home${nS===1?"":"s"}`;
+ $("#splitCounts").innerHTML=`<span><b>${nP}</b> propert${nP===1?"y":"ies"}</span>`+days.map(d=>`<span><b>${sessions.filter(x=>x.s.date===d).length}</b> ${fmt(d+"T12:00:00+10:00",{weekday:"short"})}</span>`).join("");
+ if(!current){
+   const q=new URLSearchParams(location.search).get("day");
+   if(q)current=days.find(d=>fmt(d+"T12:00:00+10:00",{weekday:"long"}).toLowerCase().startsWith(q.toLowerCase()));
+ }
+ if(!days.includes(current))current=days[0];
+ renderFilters();renderList();
+}
 {const E=G.enquiries||{};if(E.name){$("#enquiries").innerHTML=`Enquiries: ${esc(E.name)}`+(E.phone?` · <a href="tel:${esc(E.phone.replace(/\s/g,""))}">${esc(E.phone)}</a>`:"")+(E.email?` · <a href="mailto:${esc(E.email)}">${esc(E.email)}</a>`:"");$("#footEnquiries").innerHTML=$("#enquiries").innerHTML;}}
 // filters
-const todayISO=new Intl.DateTimeFormat("en-CA",{timeZone:TZ}).format(new Date());
-let current=days.includes(todayISO)?todayISO:days[0];
-const qs=new URLSearchParams(location.search).get("day");
-if(qs){const m=days.find(d=>fmt(d+"T12:00:00+10:00",{weekday:"long"}).toLowerCase().startsWith(qs.toLowerCase()));if(m)current=m;}
 function renderFilters(){
   $("#dayFilters").innerHTML=days.map(d=>{const n=sessions.filter(x=>x.s.date===d).length;
     return `<button type="button" data-day="${d}" aria-pressed="${d===current}">${fmt(d+"T12:00:00+10:00",{weekday:"long"})}<small>${fmt(d+"T12:00:00+10:00",{day:"numeric",month:"short"})} · ${n} open${n===1?"":"s"}</small></button>`}).join("");
@@ -52,8 +131,8 @@ function renderList(){
   $("#openList").innerHTML=list.map((x,i)=>{const p=x.p,s=x.s,done=new Date(s.end).getTime()<now;
     const other=p.sessions.filter(o=>o.start!==s.start);
     const g0=p.media.gallery[0];
-    const thumb=g0?`<img class="thumb" src="media/${p.id}/thumb.webp" srcset="media/${p.id}/thumb.webp 480w, ${esc(g0.s)} 800w" sizes="(min-width:1024px) 380px, (min-width:640px) 48vw, 120px" alt="" loading="${i<6?"eager":"lazy"}" decoding="async" width="480" height="360">`:`<span class="thumb"></span>`;
-    return `<div class="row${done?" done":""}" data-idx="${i}" data-id="${p.id}" id="r-${p.id}-${s.start.slice(0,10)}">
+    const thumb=g0?`<img class="thumb" src="media/${p.id}/thumb.webp" data-alternate="${esc(g0.l)}" srcset="media/${p.id}/thumb.webp 480w, ${esc(g0.s)} 800w" sizes="(min-width:1024px) 380px, (min-width:640px) 48vw, 120px" alt="" loading="${i<6?"eager":"lazy"}" decoding="async" width="480" height="360">`:`<span class="thumb missing">Photo unavailable</span>`;
+    return `<div class="row${done?" done":""}" data-idx="${i}" data-id="${p.id}" id="r-${p.id}-${Date.parse(s.start)}">
       <button type="button" class="row-btn" aria-expanded="false" aria-controls="detail">
         <span class="ph">${thumb}<span class="num" aria-label="Guide number ${p.number}">${p.number}</span></span>
         <span class="txt"><span class="time">${fmt(s.start,{weekday:"short",day:"numeric",month:"short"})} · ${range(s)}</span>${done?'<span class="badge">Finished</span>':""}${other.length?`<span class="badge gold">+${other.length} more</span>`:""}
@@ -65,15 +144,15 @@ function renderList(){
 }
 function detailHTML(p,s){
   const g=p.media.gallery;
-  const imgs=g.map((m,i)=>`<img src="${m.s}" alt="${esc(p.streetAddress)} photo ${i+1} of ${g.length}" loading="${i<2?"eager":"lazy"}" decoding="async" width="800" height="533" data-i="${i}">`).join("");
+  const imgs=g.map((m,i)=>`<img src="${esc(m.s)}" data-alternate="${esc(m.l)}" alt="${esc(p.streetAddress)} photo ${i+1} of ${g.length}" loading="${i<2?"eager":"lazy"}" decoding="async" width="800" height="533" data-i="${i}">`).join("");
   const sess=p.sessions.map(o=>`<li>${fmt(o.start,{weekday:"long",day:"numeric",month:"long"})}, ${range(o)}</li>`).join("");
   const E=G.enquiries||{};
   const enq=`${esc(E.name||"")}${E.phone?`<br><a href="tel:${esc(E.phone.replace(/\s/g,""))}">${esc(E.phone)}</a>`:""}${E.email?`<br><a href="mailto:${esc(E.email)}?subject=${encodeURIComponent("Enquiry: "+p.streetAddress+", "+p.suburb)}">${esc(E.email)}</a>`:""}`;
-  const plan=p.media.plans[0];
+  const plan=p.media.plans.find(a=>!badPlans.has(a.u));
   const head=p.headline?`<p class="detail-headline">${esc(p.headline)}</p>`:"";
   const desc=p.description?`<div class="detail-desc${p.description.length>320?" clamped":""}" id="detailDesc">${esc(p.description)}</div>${p.description.length>320?`<button type="button" class="detail-more" id="detailMore">Read more</button>`:""}`:"";
   const lat=p.lat,lng=p.lng;
-  const map=(lat!=null&&lng!=null)?`<div class="detail-map"><iframe title="Map of ${esc(p.streetAddress)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.openstreetmap.org/export/embed.html?bbox=${(+lng-0.01)}%2C${(+lat-0.01)}%2C${(+lng+0.01)}%2C${(+lat+0.01)}&amp;layer=mapnik&amp;marker=${+lat}%2C${+lng}"></iframe></div>`:"";
+  const map=(Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180)?`<div class="detail-map"><iframe title="Map of ${esc(p.streetAddress)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.openstreetmap.org/export/embed.html?bbox=${(+lng-0.01)}%2C${(+lat-0.01)}%2C${(+lng+0.01)}%2C${(+lat+0.01)}&amp;layer=mapnik&amp;marker=${+lat}%2C${+lng}"></iframe></div>`:"";
   return `<div class="detail" id="detail" role="region" aria-label="${esc(p.streetAddress)} details">
     <div class="d-grid">
       <div>
@@ -117,7 +196,7 @@ function wireDetail(p){
     t.addEventListener("scroll",()=>{c.textContent=(cur()+1)+" / "+n},{passive:true});
     d.querySelector(".g-nav.prev").onclick=()=>t.scrollTo({left:Math.max(0,cur()-1)*t.clientWidth,behavior:"smooth"});
     d.querySelector(".g-nav.next").onclick=()=>t.scrollTo({left:Math.min(n-1,cur()+1)*t.clientWidth,behavior:"smooth"});
-    t.addEventListener("click",e=>{const im=e.target.closest("img");if(im)openPhotos(p,+im.dataset.i)});
+    t.addEventListener("click",e=>{const im=e.target.closest("img");if(im&&!im.dataset.failed)openPhotos(p,+im.dataset.i)});
     d.querySelector(".g-all").onclick=()=>openPhotos(p,cur());
     t.addEventListener("keydown",e=>{if(e.key==="ArrowRight")d.querySelector(".g-nav.next").click();if(e.key==="ArrowLeft")d.querySelector(".g-nav.prev").click();});
   }
@@ -129,10 +208,10 @@ function wireDetail(p){
 const pd=$("#photoDialog"),pt=$("#photoTrack");
 function openPhotos(p,i){
   const g=p.media.gallery;$("#photoTitle").textContent=p.streetAddress+", "+p.suburb;
-  pt.innerHTML=g.map((m,k)=>`<img src="${Math.abs(k-i)<=1?m.l:""}" data-src="${m.l}" alt="${esc(p.streetAddress)} photo ${k+1}" decoding="async">`).join("");
+  pt.innerHTML=g.map((m,k)=>`<img ${Math.abs(k-i)<=1?'src="'+esc(m.l)+'"':""} data-src="${esc(m.l)}" alt="${esc(p.streetAddress)} photo ${k+1}" decoding="async">`).join("");
   pd.showModal();requestAnimationFrame(()=>{pt.scrollLeft=i*pt.clientWidth;upd();});
   function upd(){const k=Math.round(pt.scrollLeft/pt.clientWidth);$("#photoCount").textContent=(k+1)+" / "+g.length;
-    [k-1,k,k+1,k+2].forEach(j=>{const im=pt.children[j];if(im&&!im.getAttribute("src"))im.src=im.dataset.src;});}
+    [k-1,k,k+1,k+2].forEach(j=>{const im=pt.children[j];if(im&&!im.dataset.failed&&!im.getAttribute("src"))im.src=im.dataset.src;});}
   pt.onscroll=upd;
 }
 pd.addEventListener("click",e=>{const s=e.target.closest("[data-step]");if(s){const k=Math.round(pt.scrollLeft/pt.clientWidth)+(+s.dataset.step);pt.scrollTo({left:k*pt.clientWidth,behavior:"smooth"});}
@@ -144,10 +223,10 @@ let sc=1,fit=1,tx=0,ty=0,gest={multi:false,moved:0,x:0,y:0};const ptrs=new Map()
 function apply(){const w=img.naturalWidth*sc,h=img.naturalHeight*sc,W=stage.clientWidth,H=stage.clientHeight;
   tx=w<=W?(W-w)/2:Math.min(0,Math.max(W-w,tx));ty=h<=H?(H-h)/2:Math.min(0,Math.max(H-h,ty));
   img.style.transform=`translate(${tx}px,${ty}px) scale(${sc})`;}
-function fitPlan(){fit=Math.min(stage.clientWidth/img.naturalWidth,stage.clientHeight/img.naturalHeight);sc=fit;tx=ty=0;apply();}
+function fitPlan(){if(!img.naturalWidth||!img.naturalHeight||!stage.clientWidth||!stage.clientHeight)return;fit=Math.min(stage.clientWidth/img.naturalWidth,stage.clientHeight/img.naturalHeight);sc=fit;tx=ty=0;apply();}
 function zoomAt(f,cx,cy){const ns=Math.min(fit*8,Math.max(fit,sc*f));tx=cx-(cx-tx)*ns/sc;ty=cy-(cy-ty)*ns/sc;sc=ns;apply();}
-function openPlan(p){const pl=p.media.plans[0];$("#planTitle").textContent="Floor plan – "+p.streetAddress;img.alt="Floor plan for "+p.streetAddress;
-  fd.showModal();img.onload=()=>fitPlan();img.src=pl.u;if(img.complete&&img.naturalWidth)fitPlan();}
+function openPlan(p){const pl=p.media.plans.find(a=>!badPlans.has(a.u));if(!pl)return;$("#planTitle").textContent="Floor plan – "+p.streetAddress;img.alt="Floor plan for "+p.streetAddress;
+  img.dataset.expected=pl.u;fd.showModal();img.onload=()=>fitPlan();img.src=pl.u;if(img.complete&&img.naturalWidth)fitPlan();}
 fd.addEventListener("click",e=>{const z=e.target.closest("[data-zoom]");if(z){const v=+z.dataset.zoom;if(v===0)fitPlan();else zoomAt(v>0?1.5:1/1.5,stage.clientWidth/2,stage.clientHeight/2);}
   if(e.target.closest("[data-close]"))fd.close();});
 stage.addEventListener("pointerdown",e=>{try{stage.setPointerCapture(e.pointerId)}catch(_){};ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -155,7 +234,7 @@ stage.addEventListener("pointerdown",e=>{try{stage.setPointerCapture(e.pointerId
   if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)};}else last={x:e.clientX,y:e.clientY};});
 stage.addEventListener("pointermove",e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   const r=stage.getBoundingClientRect();
-  if(ptrs.size===2&&pinch){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);zoomAt(d/pinch.d,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top);pinch.d=d;}
+  if(ptrs.size===2&&pinch){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(d>0&&pinch.d>0)zoomAt(d/pinch.d,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top);pinch.d=d;}
   else if(ptrs.size===1&&last){tx+=e.clientX-last.x;ty+=e.clientY-last.y;last={x:e.clientX,y:e.clientY};apply();}});
 const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size===1){const v=[...ptrs.values()][0];last={x:v.x,y:v.y};}else last=null;};
 stage.addEventListener("pointerup",up);stage.addEventListener("pointercancel",up);
@@ -165,9 +244,34 @@ stage.addEventListener("pointermove",e=>{if(ptrs.size===1)gest.moved=Math.max(ge
 stage.addEventListener("pointerup",e=>{if(ptrs.size>0)return;if(gest.multi||gest.moved>10){lastTap=0;return;}
   const t=Date.now();if(t-lastTap<320){const r=stage.getBoundingClientRect();if(sc>fit*1.05)fitPlan();else zoomAt(2.5,e.clientX-r.left,e.clientY-r.top);lastTap=0;}else lastTap=t;});
 window.addEventListener("resize",()=>{if(fd.open)fitPlan();});
-if(EMPTY){
-  const wd=d=>fmt(d+"T12:00:00+10:00",{weekday:"long",day:"numeric",month:"long"});
-  ["#dayFilters","#dayHeading","#dayCount"].forEach(s=>$(s).style.display="none");
-  $("#openList").innerHTML=`<div class="empty-state" role="status"><p class="es-title">No open homes listed yet</p><p class="es-body">No open homes listed yet for ${esc(days.map(wd).join(" and ").replace(/ November and (\w+ \d+ November)/," and $1"))}. Check back soon.</p></div>`;
-}else{renderFilters();renderList();}
+const badPlans=new Set();
+document.addEventListener("error",e=>{
+ const im=e.target;
+ if(!(im instanceof HTMLImageElement)||!im.isConnected)return;
+ if(im===img||im.closest(".plan-thumb")){
+  const url=im.getAttribute("src");if(!url)return;
+  badPlans.add(url);
+  if(im===img&&fd.open)fd.close();
+  const thumb=$("#detail .plan-thumb img");
+  if(thumb&&thumb.getAttribute("src")===url){
+   for(const el of document.querySelectorAll("#detail .open-plan"))el.hidden=true;
+   const info=$("#detail .info");
+   if(info&&!info.querySelector(".plan-missing"))info.insertAdjacentHTML("beforeend",'<p class="plan-missing" role="status">Floor plan unavailable. Please check the listing.</p>');
+  }
+  return;
+ }
+ if(!im.matches(".thumb,.g-track img,#photoTrack img"))return;
+ const fallback=im.dataset.alternate;
+ if(fallback&&!im.dataset.tried){
+    im.dataset.tried="1";im.removeAttribute("srcset");im.src=fallback;return;
+ }
+ if(im.dataset.failed)return;
+ im.dataset.failed="1";im.removeAttribute("srcset");im.removeAttribute("src");
+ im.classList.add("missing");im.alt="Photo unavailable";
+},true);
+fd.addEventListener("close",()=>{ptrs.clear();last=null;pinch=null;lastTap=0});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)updateSchedule()});
+window.addEventListener("focus",updateSchedule);
+window.addEventListener("pageshow",updateSchedule);
+updateSchedule();
 })();

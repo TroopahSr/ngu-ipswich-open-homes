@@ -152,3 +152,14 @@ h1{margin:0 auto;max-width:none;font-size:clamp(30px,7.4vw,72px);font-weight:600
 .empty-state{background:#fff;border-radius:20px;padding:40px 24px;margin:8px 0 32px;text-align:center;box-shadow:0 4px 24px rgba(0,0,0,.04)}
 .es-title{font-size:21px;font-weight:600;letter-spacing:-.3px;color:#1d1d1f;margin:0 0 8px}
 .es-body{font-size:16px;line-height:1.45;color:#6e6e73;margin:0 auto;max-width:34ch}
+
+[hidden]{display:none!important}
+.detail,.d-grid,.d-grid>*,.info,.info dd,.info .actions,.info .btn,.empty-state,.enquiries{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.detail-map iframe,.plan-thumb img{max-width:100%}
+.info dl{grid-template-columns:auto minmax(0,1fr)}
+@media(max-width:380px){.info dl{grid-template-columns:minmax(0,1fr);row-gap:6px}.info dt:not(:first-child){margin-top:10px}.row-btn{grid-template-columns:92px minmax(0,1fr) 12px;gap:10px}}
+.missing{background:#eaf1fa;color:#435572;text-align:center;object-fit:contain;font-size:14px}
+span.thumb.missing{display:grid;place-items:center;padding:6px}
+.plan-missing{font-size:15px;color:#536583}
+.day-filters button,.actions a,.actions button{min-height:44px}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
