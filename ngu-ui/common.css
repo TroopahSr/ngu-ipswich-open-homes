@@ -1,0 +1,123 @@
+/* Shared colour roles. Reserve solid blue for the main action in its group. */
+:root{
+  color-scheme:light;
+  --paper:#fff;
+  --ink:#1d222b;
+  --body:#364354;
+  --muted:#596577;
+  --blue:#0071e3;
+  --link:#005fc4;
+  --ice:#edf5ff;
+  --mist:#f6f8fb;
+  --line:#e2e7ee;
+  --rule:#d6dfe9;
+  --focus:#0050a9;
+  --photo:24px;
+  --editor:16px;
+  --control:999px;
+  --hero-bg:#fff;
+  --shadow:0 12px 40px -10px rgba(30,59,92,.13),0 2px 6px rgba(15,42,80,.04)
+}
+
+/* Shared digital identity. All sizes in CSS pixels or relative font units. */
+@font-face{font-family:NGUInter;src:url(../fonts/inter-latin.woff2) format("woff2");font-style:normal;font-weight:400 700;font-display:swap}
+:root[data-ngu]{
+ --font:NGUInter,Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+ --soft:var(--mist);--alt:var(--mist);--bg:var(--paper);--sub:var(--muted);--blue-tint:var(--ice);--blue-dark:var(--link);
+ --sky:var(--ice);--mint:var(--mist);--sand:var(--mist);--lilac:var(--ice);--red:#ad3038;
+ --r:24px;--r-lg:24px;--r-s:16px;--r-sm:16px;--r-md:20px;--accent:var(--link);
+ --outer:max(24px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+ scroll-padding-block:90px 108px;-webkit-text-size-adjust:100%
+}
+html[data-ngu] body{font-family:var(--font);font-size:1rem;line-height:1.5;letter-spacing:-.014em;color:var(--ink);background:white;-webkit-font-smoothing:antialiased}
+[data-ngu] :is(button,a,select,input,summary,textarea){touch-action:manipulation}
+[data-ngu] :is(a,button,summary,input,textarea,select,[role=link],[tabindex]):focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+[data-ngu] :is(input,textarea)::placeholder{color:var(--muted);opacity:1}
+[data-ngu] :is(a,button,input,select,textarea){font-family:var(--font)}
+[data-ngu] [hidden]{display:none!important}
+.ngu-symbol{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;vertical-align:middle;line-height:0}
+.ngu-symbol svg{display:block;height:1.19em;width:1.19em}
+.ngu-link,.ngu-main-action,.ngu-soft-action,.ngu-phone{display:inline-flex;gap:8px;align-items:center;justify-content:center;color:var(--link);text-decoration:none;cursor:pointer;background:none;border:none;min-height:44px;font-size:1rem;letter-spacing:-.014em;font-weight:540}
+.ngu-main-action,.ngu-soft-action,.ngu-phone{border-radius:999px;line-height:1.28;padding:11px 22px;min-height:48px;font-weight:590;transition:background-color .16s,color .16s;text-align:center}
+.ngu-main-action{background:var(--blue);color:white}
+.ngu-soft-action{background:var(--mist);color:var(--ink)}
+.ngu-phone{background:var(--ice);color:var(--link);font-size:15px;min-height:44px;padding-inline:18px;font-weight:540;white-space:nowrap}
+html[data-ngu] header.ngu-top,html[data-ngu] header.ngu-top:not(.scrolled){position:sticky;top:0;z-index:34;width:100%;background:rgba(255,255,255,.97);border:0;border-bottom:1px solid var(--line);box-shadow:none;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);height:auto;margin:0;padding:0}
+header.ngu-top .ngu-shell{box-sizing:border-box;max-width:1192px;width:100%;padding:0 var(--outer);margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:76px}
+.ngu-top .ngu-brand,.ngu-top .ngu-brand b{font-size:18px;font-weight:645;letter-spacing:-.035em;color:var(--ink)}
+.ngu-top .ngu-brand{display:flex;align-items:center;gap:14px;min-height:44px;text-decoration:none;flex-shrink:0}
+.ngu-top .ngu-brand img{height:auto;width:62px;display:block}
+.ngu-top .ngu-brand b{border-left:1px solid var(--rule);padding-left:14px;line-height:1.4}
+.ngu-top .ngu-brand small,.ngu-top .ngu-short{display:none}
+.ngu-top .ngu-main{display:flex;align-items:center;gap:clamp(2px,.65vw,12px);margin:0;flex:0 1 auto}
+.ngu-top .ngu-main a{font-size:15px;font-weight:510;min-height:44px;display:grid;place-items:center;white-space:nowrap;padding-inline:14px;text-decoration:none;color:var(--body);letter-spacing:-.02em;border-radius:999px}
+.ngu-top .ngu-main [aria-current=page]{background:var(--ice);color:var(--link);font-weight:620}
+.ngu-top .nav-r{display:flex;align-items:center}
+nav.ngu-tabs{display:none}
+#v-open-homes .oc .open-time,[data-ngu=guide] .row-btn .time{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;order:-1;background:var(--ice);color:var(--link);padding:7px 13px;min-height:34px;line-height:1.3;font-weight:575;font-size:14px;margin:0 0 11px;border-radius:24px;letter-spacing:-.015em}
+.ngu-visit,.ngu-footlinks{display:flex;align-items:center;gap:10px}
+.ngu-visit>button{flex:1 1 auto;white-space:nowrap;min-width:0}
+.ngu-footlinks{justify-content:space-between;flex-wrap:wrap;gap:12px;padding-top:12px;border-top:1px solid var(--line);margin-top:22px}
+@media(hover:hover){
+ .ngu-top .ngu-main a:hover,.ngu-soft-action:hover{background:var(--ice);color:var(--link)}
+ .ngu-link:hover{text-decoration:underline;text-underline-offset:4px}
+ .ngu-main-action:hover,.ngu-phone:hover{background:var(--link);color:white}
+}
+@media(max-width:1120px){
+ .ngu-top .ngu-main{gap:1px}.ngu-top .ngu-main a{padding-inline:10px;font-size:14px}
+ .ngu-top .ngu-brand b{font-size:17px}.ngu-top .ngu-brand img{width:56px}
+}
+@media(max-width:960px){
+ .ngu-top .ngu-main{display:none}
+ header.ngu-top .ngu-shell{min-height:66px}
+ html[data-ngu] body{padding-bottom:calc(102px + env(safe-area-inset-bottom,0px))}
+ html[data-ngu] nav.ngu-tabs{width:min(calc(100% - 24px),460px);box-sizing:border-box;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:rgba(255,255,255,.97);position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom,0px));margin:auto;border-radius:38px;padding:5px;box-shadow:0 0 0 1px rgba(24,44,69,.07),0 5px 26px #172b461c;z-index:35;border:0;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+ html[data-ngu] nav.ngu-tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px 0;min-height:54px;font-size:12px;letter-spacing:-.025em;line-height:1.2;font-weight:510;text-decoration:none;color:var(--muted);border-radius:30px;white-space:nowrap}
+ html[data-ngu] .ngu-tabs a svg{width:22px;height:22px}
+ html[data-ngu] nav.ngu-tabs a[aria-current=page]{background:var(--ice);color:var(--link);font-weight:635}
+}
+@media(max-width:640px){
+ :root[data-ngu]{--outer:max(18px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}
+ header.ngu-top .ngu-shell{min-height:62px;gap:8px}
+ .ngu-top .ngu-brand{gap:12px}.ngu-top .ngu-brand img{width:52px}.ngu-top .ngu-brand b{font-size:16px;padding-left:12px}
+ .ngu-top .ngu-long{display:none}.ngu-top .ngu-short{display:inline}
+ .ngu-top .ngu-phone{font-size:14px;gap:7px;padding-inline:15px}
+ .ngu-link{font-size:15px}
+ .ngu-visit{gap:8px}
+ .ngu-visit button{font-size:15px;padding-inline:16px}
+}
+@media(max-width:360px){
+ :root[data-ngu]{--outer:max(13px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}
+ .ngu-top .ngu-brand img{width:45px}.ngu-top .ngu-brand{gap:9px}.ngu-top .ngu-brand b{padding-left:9px;font-size:15px}
+ .ngu-top .ngu-phone{padding-inline:11px;font-size:13px}
+ html[data-ngu] nav.ngu-tabs{width:calc(100% - 14px)}
+ .ngu-visit button{font-size:14px;padding-inline:11px}
+}
+@media(prefers-reduced-motion:reduce){html[data-ngu] *,html[data-ngu] *::before,html[data-ngu] *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media print{html[data-ngu] nav.ngu-tabs,.ngu-visit,.ngu-main,.ngu-phone,.ngu-top .nav-r{display:none!important}html[data-ngu] body{padding-bottom:0}}
+/* Shared photo and plan viewer */
+[data-ngu] dialog.viewer{background:var(--mist);color:var(--ink);overflow:hidden}
+[data-ngu] .viewer::backdrop{background:white}
+[data-ngu] .viewer .viewer-bar{background:white;color:var(--ink);border-bottom:1px solid var(--line);gap:12px}
+[data-ngu] .viewer .viewer-bar h2{line-height:1.3;font-weight:600;font-size:16px;color:var(--ink)}
+[data-ngu] .viewer .viewer-bar #photoCount{font-size:14px;color:var(--muted)}
+[data-ngu] .viewer .viewer-close,[data-ngu] .viewer.plan .zoom-ctrls button,[data-ngu] .viewer .nav{min-width:44px;min-height:44px;background:var(--ice);color:var(--link);font-size:15px;font-weight:565;border-radius:999px;border:0}
+[data-ngu] .viewer .nav{display:grid;place-content:center;position:fixed;top:50%;transform:translateY(-50%);font-size:26px;line-height:1;width:46px;height:46px;padding:0;background:white;box-shadow:var(--shadow);cursor:pointer}
+[data-ngu] .viewer .viewer-track{min-height:0}
+[data-ngu] .viewer .viewer-track img{object-fit:contain}
+[data-ngu] .viewer.plan .plan-hint{font-size:14px;line-height:1.45;text-align:center;background:white;color:var(--muted);padding:14px 16px max(18px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+[data-ngu] .viewer .plan-stage{background:white}
+[data-ngu] .viewer.plan .zoom-ctrls button{width:auto;line-height:1;padding:0 10px}
+[data-ngu] .viewer.plan .zoom-ctrls button:not([data-zoom="0"]){font-size:21px}
+[data-ngu] dialog.viewer button:hover{background:var(--link);color:white}
+@media(max-width:640px){
+ [data-ngu] .viewer .viewer-bar{gap:10px;flex-wrap:wrap;padding-inline:14px}
+ [data-ngu] .viewer .viewer-bar h2{white-space:normal;text-wrap:balance;font-size:15px}
+ [data-ngu] .viewer.plan .viewer-bar h2{flex:1 0 100%}
+ [data-ngu] .viewer.plan .viewer-close{margin-left:auto}
+}
+@media(hover:none) and (orientation:portrait){
+ [data-ngu] #photoDialog{padding-bottom:calc(79px + env(safe-area-inset-bottom))}
+ [data-ngu] #photoDialog .nav{inset:auto auto calc(18px + env(safe-area-inset-bottom)) calc(50% - 57px);transform:none}
+ [data-ngu] #photoDialog .nav.next{left:calc(50% + 11px)}
+}

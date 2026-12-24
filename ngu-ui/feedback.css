@@ -1,0 +1,27 @@
+/* Open home feedback */
+html[data-ngu=feedback] body{margin:0;padding-top:0;padding-inline:0}
+[data-ngu=feedback] main{box-sizing:border-box;margin:auto;max-width:695px;padding:50px var(--outer) 48px}
+main .brand{display:none}
+main h1{font-size:clamp(32px,3.85vw,48px);line-height:1.1;font-weight:650;letter-spacing:-.05em;text-wrap:balance;margin:0}
+main .intro{margin:14px 0 22px;font-size:18px;line-height:1.5;color:var(--muted);text-wrap:pretty}
+#status,main .note{font-size:14px;line-height:1.5;color:var(--muted)}
+#status{margin:0 0 20px}
+#status:empty{display:none}
+main form#feedback{border:0;box-shadow:none;border-radius:0;background:transparent;padding:0;margin:0}
+#feedback :is(legend,label){font-weight:555;font-size:15px;letter-spacing:-.014em;line-height:1.45}
+#feedback :is(input,select,textarea):not([type=radio],[type=checkbox]){display:block;width:100%;font-size:16px;line-height:1.4;min-height:50px;padding:12px 15px;color:var(--ink);background-color:var(--mist);border:1px solid var(--rule);border-radius:16px;margin-top:7px}
+#feedback .choices{display:flex;flex-wrap:wrap;gap:8px}
+#feedback .choices label{margin:0;flex:0 1 auto}
+#feedback .choices input+span{display:inline-flex;min-height:44px;line-height:1.35;padding:10px 15px;font-size:15px;font-weight:520;align-items:center;justify-content:center;background:var(--mist);color:var(--body);border:1px solid transparent;border-radius:999px;text-align:center}
+#feedback .choices input:checked+span{background:var(--ice);color:var(--link);font-weight:595;border-color:var(--link)}
+#feedback .choices input:focus-visible+span{outline:3px solid var(--focus);outline-offset:2px}
+#feedback button[type=submit]{border:none;border-radius:999px;min-height:48px;color:white;background:var(--blue);font-size:16px;font-weight:580;letter-spacing:-.016em}
+#feedback button[type=submit]:hover{background:var(--link)}
+#feedback button:disabled{background:var(--mist);color:var(--muted)}
+#feedback .error{color:var(--red);background:#fff0f1;padding:12px 16px;border-radius:16px}
+main .success{background:var(--ice);border-radius:24px;box-shadow:none}
+@media(max-width:700px){[data-ngu=feedback] main{padding-top:29px}main .intro{font-size:17px}#feedback .choices input+span{padding:10px 13px}}
+
+
+[data-ngu=feedback] #feedback [hidden]{display:none!important}
+#feedback #otherWrap:not([hidden]):has(+label) label{margin-top:0}
