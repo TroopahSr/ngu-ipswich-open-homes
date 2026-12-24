@@ -144,7 +144,7 @@ function renderList(){
 }
 function detailHTML(p,s){
   const g=p.media.gallery;
-  const imgs=g.map((m,i)=>`<img src="${esc(m.s)}" data-alternate="${esc(m.l)}" alt="${esc(p.streetAddress)} photo ${i+1} of ${g.length}" loading="${i<2?"eager":"lazy"}" decoding="async" width="800" height="533" data-i="${i}">`).join("");
+  const imgs=g.map((m,i)=>`<img src="${esc(m.s)}" data-alternate="${esc(m.l)}" alt="${esc(p.streetAddress)} photo ${i+1} of ${g.length}" loading="${i<2?"eager":"lazy"}" decoding="async" width="800" height="533" data-i="${i}" data-home="${p.id}">`).join("");
   const sess=p.sessions.map(o=>`<li>${fmt(o.start,{weekday:"long",day:"numeric",month:"long"})}, ${range(o)}</li>`).join("");
   const E=G.enquiries||{};
   const enq=`${esc(E.name||"")}${E.phone?`<br><a href="tel:${esc(E.phone.replace(/\s/g,""))}">${esc(E.phone)}</a>`:""}${E.email?`<br><a href="mailto:${esc(E.email)}?subject=${encodeURIComponent("Enquiry: "+p.streetAddress+", "+p.suburb)}">${esc(E.email)}</a>`:""}`;
@@ -208,7 +208,7 @@ function wireDetail(p){
 const pd=$("#photoDialog"),pt=$("#photoTrack");
 function openPhotos(p,i){
   const g=p.media.gallery;$("#photoTitle").textContent=p.streetAddress+", "+p.suburb;
-  pt.innerHTML=g.map((m,k)=>`<img ${Math.abs(k-i)<=1?'src="'+esc(m.l)+'"':""} data-src="${esc(m.l)}" alt="${esc(p.streetAddress)} photo ${k+1}" decoding="async">`).join("");
+  pt.innerHTML=g.map((m,k)=>`<img ${Math.abs(k-i)<=1?'src="'+esc(m.l)+'"':""} data-src="${esc(m.l)}" data-i="${k}" data-home="${p.id}" data-alternate="${esc(m.s)}" alt="${esc(p.streetAddress)} photo ${k+1}" decoding="async">`).join("");
   pd.showModal();requestAnimationFrame(()=>{pt.scrollLeft=i*pt.clientWidth;upd();});
   function upd(){const k=Math.round(pt.scrollLeft/pt.clientWidth);$("#photoCount").textContent=(k+1)+" / "+g.length;
     [k-1,k,k+1,k+2].forEach(j=>{const im=pt.children[j];if(im&&!im.dataset.failed&&!im.getAttribute("src"))im.src=im.dataset.src;});}
@@ -266,6 +266,23 @@ document.addEventListener("error",e=>{
     im.dataset.tried="1";im.removeAttribute("srcset");im.src=fallback;return;
  }
  if(im.dataset.failed)return;
+ // Keep the initial photo usable if both external sizes fail. Other slides
+ // must never show a different image or lose their index and swipe target.
+ const property=P.find(item=>item.id===im.dataset.home);
+ if(property&&im.dataset.i==="0"&&!im.dataset.localTried){
+   im.dataset.localTried="1";
+   im.src="media/"+property.id+"/thumb.webp";
+   return;
+ }
+ if(property){
+   const link=document.createElement("a");
+   link.className="gallery-recovery";
+   link.href=property.listingUrl;link.target="_blank";link.rel="noopener";
+   link.dataset.failed="1";
+   link.textContent="Photo unavailable. View listing ↗";
+   im.replaceWith(link);
+   return;
+ }
  im.dataset.failed="1";im.removeAttribute("srcset");im.removeAttribute("src");
  im.classList.add("missing");im.alt="Photo unavailable";
 },true);

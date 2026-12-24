@@ -238,3 +238,19 @@
  [data-ngu=home] #dlg .call-sheet h2{font-size:29px}
  [data-ngu=home] #dlg .call-sheet .contact .btn{font-size:14px;padding-inline:7px}
 }
+
+@media screen {
+ [data-ngu=home] .hero .ngu-intro h1{font-weight:660;letter-spacing:-.05em;max-width:12ch}
+ [data-ngu=home] .hero .ngu-intro .lead{color:var(--muted)}
+ [data-ngu=home] .ngu-caption>.ngu-symbol{background:var(--neutral);color:var(--ink)}
+ [data-ngu=home] .ngu-time{color:var(--sand-ink);font-weight:600}
+ [data-ngu=home] .btn:not(.primary):not(.call-btn){background:var(--neutral);color:var(--ink)}
+ #v-home #reviews{background:var(--mist)}
+ #reviews .rv:nth-child(3n+1){background:var(--sage)}
+ #reviews .rv:nth-child(3n+2){background:var(--lilac-soft)}
+ #reviews .rv:nth-child(3n+3){background:var(--sand-soft)}
+ #v-home .closer{background:var(--sage)!important}
+ [data-ngu=home] .lc .ph{background:var(--mist)}
+ [data-ngu=home] .lc .addr{overflow-wrap:anywhere}
+ @media(max-width:640px){[data-ngu=home] .hero .ngu-intro h1{font-size:clamp(36px,10vw,51px)}}
+}
