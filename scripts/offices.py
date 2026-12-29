@@ -184,13 +184,16 @@ def crawl(office,now):
         if r['source']=='withheld':
             require(not sessions(fetch(r['url']),now),'Public inspection without a published street')
     full=[];errors=[]
-    for row in active:
-        try:result=detail(row,fetch(row['url']),now)
-        except Exception as exc:
-            if len(errors)<4:print('REPORT',office,row['street'],str(exc)[:150],flush=True)
-            errors.append(row['url'])
-            continue
-        if result:full.append(result)
+    def check(row):
+        try:return detail(row,fetch(row['url']),now),None
+        except Exception as exc:return None,str(exc)[:170]
+    # Bound concurrent reads per office, including during temporary site slowness.
+    with ThreadPoolExecutor(max_workers=2) as readers:
+        for row,(result,error) in zip(active,readers.map(check,active)):
+            if error is not None:
+                if len(errors)<6:print('REPORT',office,row['street'],error,flush=True)
+                errors.append(row['url'])
+            elif result:full.append(result)
     require(not errors,'Incomplete detail checks '+office+' '+str(len(errors)))
     require(full,'No available homes at '+office)
     print('REPORT',office,len(full),'current',len(sold),'sold',sum(len(x['slots']) for x in full),'sessions',flush=True)
@@ -198,13 +201,24 @@ def crawl(office,now):
 def collect(now):
     found={};sold={}
     with ThreadPoolExecutor(max_workers=5) as pool:
-        results=list(pool.map(lambda o:crawl(o,now),OFFICES))
+        jobs={o:pool.submit(crawl,o,now) for o in OFFICES}
+        results=[]
+        for office,future in jobs.items():
+            try:results.append(future.result())
+            except Exception as exc:print('REPORT',office,'failed:',str(exc)[:230],flush=True)
+    require(len(results)==len(OFFICES),'Missing verified office results')
+    # A smaller office may syndicate all of its listings to a regional site.
+    # Keep its own link on duplicate addresses, after checking for conflicts.
+    results.sort(key=lambda output:len(output[0]))
     for active,history in results:
         for x in active:
             k=identity(x)
             if k in found:
                 prev=found[k]
                 require(prev['slots']==x['slots'] and prev['asking'].lower()==x['asking'].lower(),'Conflicting office copies '+k)
+                for key in ['beds','baths','cars','land']:
+                    require(not prev[key] or not x[key] or prev[key]==x[key],'Conflicting features '+k)
+                    if not prev[key]:prev[key]=x[key]
                 prev['agents']=sorted(set(prev['agents']+x['agents']))
             else:found[k]=x
         for x in history:sold.setdefault(identity(x),x)
