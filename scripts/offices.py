@@ -61,7 +61,10 @@ def area(s):
 def count(v):return int(v) if re.fullmatch('[1-9][0-9]?',v) else None
 def parse_page(doc,base,kind,page):
     cards=places(doc,'listings-grid__item')
-    require(cards,'Missing office listing grid '+base)
+    if not cards:
+        anchors=doc.xpath('//a[contains(@href,"/listing/")]')
+        cards=[a.getparent() for a in anchors if places(a.getparent(),'listings-grid__item-title')]
+    require(cards,'Missing office listing grid '+base+kind+' page '+str(page)+' '+compact(doc.xpath('string(//title)'))[:100])
     rows=[]
     for c in cards:
         links=c.xpath('.//a[contains(@href,"/listing/")]/@href')
@@ -165,7 +168,10 @@ def crawl(office,now):
     for kind in ('for-sale','sold'):
         url=base+kind+'/'
         for page in range(1,31):
-            batch,url=parse_page(fetch(url),base,kind,page)
+            page_doc=fetch(url)
+            if not places(page_doc,'listings-grid') and not places(page_doc,'listings-grid__item'):
+                print('REPORT',office,kind,page,'unexpected format',compact(page_doc.xpath('string(//title)'))[:90],flush=True)
+            batch,url=parse_page(page_doc,base,kind,page)
             for row in batch:
                 if row['url'] in data and data[row['url']]!=row:raise ValueError('Source status changed during read')
                 data[row['url']]=row
