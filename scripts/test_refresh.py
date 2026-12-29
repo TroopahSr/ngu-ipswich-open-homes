@@ -68,6 +68,28 @@ class Source(unittest.TestCase):
             return active,sold
         with patch('offices.crawl',side_effect=conflict):
             with self.assertRaises(ValueError):collect(NOW)
+    def test_month_first(self):
+        self.assertEqual(sessions(listing('Open home: January 2, 2027 10:00 am - 10:30 am'),NOW),[('2027-01-02','10:00','10:30')])
+        self.assertEqual(sessions(listing('Open home: December 19, 2026 12:10 pm - 12:40 pm'),NOW),[])
+    def test_inventory(self):
+        cwd=Path.cwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                Path('index.html').write_text('const P=[];')
+                def items(o):
+                    i=list(OFFICES).index(o)
+                    row=dict(parse()[0][0],street=str(i+1)+' Example Road',url='https://'+o+'.com.au/listing/mock/')
+                    sold=dict(row,street=str(i+100)+' Example Road',source='sold',url=row['url']+'past/')
+                    sold.pop('asking')
+                    return [row,sold]
+                with patch('offices.inventory',side_effect=items):cards(NOW)
+                output=Path('office-properties.json').read_text()
+                self.assertEqual(len(json.loads(output)['entries']),10)
+                with patch('offices.inventory',side_effect=ValueError('test outage')):
+                    with self.assertRaises(ValueError):cards(NOW)
+                self.assertEqual(Path('office-properties.json').read_text(),output)
+            finally:os.chdir(cwd)
     def test_render(self):
         cwd=Path.cwd()
         with tempfile.TemporaryDirectory() as tmp:
