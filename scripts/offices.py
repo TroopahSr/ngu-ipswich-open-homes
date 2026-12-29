@@ -75,7 +75,11 @@ def parse_page(doc,base,kind,page):
         if kind=='sold' and re.search(r'under (contract|offer)',badge,re.I):continue
         pair=next((address(t) for t in reversed(labels) if address(t)),None)
         if not pair and kind=='sold':continue
-        require(pair,'Cannot verify active address at '+url)
+        if not pair and labels and re.fullmatch(r"[A-Za-z '.-]+(?: QLD \d{4})?",labels[-1]):
+            # Suburb-only public card. Respect withheld addresses.
+            rows.append(dict(source='withheld',url=url))
+            continue
+        require(pair,'Cannot verify active address at '+url+' '+str(labels)[:105])
         props=[count(field(c,'item-meta__'+s)) for s in ('bedrooms','bathrooms','garages')]
         row=dict(street=pair[0],suburb=pair[1],url=url,source='sold' if kind=='sold' else 'listing',
                  beds=props[0],baths=props[1],cars=props[2],land=area(field(c,'item-meta__area')))
@@ -170,11 +174,18 @@ def crawl(office,now):
     active=[x for x in data.values() if x['source']=='listing']
     sold=[x for x in data.values() if x['source']=='sold']
     require(active and sold,'Missing listing or sold data '+office)
-    full=[]
+    for r in data.values():
+        if r['source']=='withheld':
+            require(not sessions(fetch(r['url']),now),'Public inspection without a published street')
+    full=[];errors=[]
     for row in active:
         try:result=detail(row,fetch(row['url']),now)
-        except Exception as exc:raise ValueError(row['url']+' '+str(exc)) from exc
+        except Exception as exc:
+            if len(errors)<4:print('REPORT',office,row['street'],str(exc)[:150],flush=True)
+            errors.append(row['url'])
+            continue
         if result:full.append(result)
+    require(not errors,'Incomplete detail checks '+office+' '+str(len(errors)))
     require(full,'No available homes at '+office)
     print('REPORT',office,len(full),'current',len(sold),'sold',sum(len(x['slots']) for x in full),'sessions',flush=True)
     return full,sold
