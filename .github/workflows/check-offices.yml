@@ -1,14 +1,24 @@
-name: Test office refresh
+name: Refresh Ipswich Open Homes
 on:
+  schedule:
+    # UTC 07:00 and 19:00 are 17:00 and 05:00 in Brisbane, every day.
+    - cron: '0 7,19 * * *'
+  workflow_dispatch:
   push:
-    branches: [automation/office-refresh]
-    paths: ['test-manifest']
+    branches: [gh-pages, automation/office-refresh]
+    paths: ['.github/workflows/check-offices.yml', 'scripts/offices.py', 'scripts/publish_data.py', 'scripts/test_refresh.py', 'scripts/verify_site.py']
 permissions:
   contents: read
+concurrency:
+  group: office-refresh-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  check:
+  refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      pages: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,7 +26,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python3 -m pip install -q lxml==5.4.0 Pillow==11.3.0
-      - run: python3 scripts/offices.py
-      - run: python3 scripts/publish_data.py
-      - run: git diff --stat
+      - name: Install parser and image reader
+        run: python3 -m pip install -q lxml==5.4.0 Pillow==11.3.0
+      - name: Check mock changes and failure handling offline
+        run: python3 -B scripts/test_refresh.py
+      - name: Read all five public office sources
+        if: github.ref == 'refs/heads/gh-pages'
+        run: python3 -B scripts/offices.py
+      - name: Compile and check five pages, guide and public data
+        if: github.ref == 'refs/heads/gh-pages'
+        run: |
+          python3 -B scripts/publish_data.py
+          git diff --stat
+      - name: Publish verified content only from the production branch
+        if: github.ref == 'refs/heads/gh-pages'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- index.html corey/index.html charli/index.html matt/index.html kevin/index.html guide/data.js office-properties.json
+          find photos -maxdepth 1 -type f -name 'oh-*.webp' -exec git add -- {} +
+          find guide/media -type f -name 'thumb.webp' -exec git add -- {} +
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh public office data $(TZ=Australia/Brisbane date '+%F %H:%M') AEST"
+          gh auth setup-git
+          git push origin HEAD:gh-pages
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+      - name: Confirm the public release
+        if: github.ref == 'refs/heads/gh-pages'
+        run: python3 -B scripts/verify_site.py
