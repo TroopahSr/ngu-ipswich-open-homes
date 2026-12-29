@@ -2,7 +2,7 @@ name: Test office refresh
 on:
   push:
     branches: [automation/office-refresh]
-    paths: ['.github/workflows/check-offices.yml', 'scripts/offices.py','scripts/publish_data.py']
+    paths: ['test-manifest']
 permissions:
   contents: read
 jobs:
