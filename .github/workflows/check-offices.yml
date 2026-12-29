@@ -1,28 +1,17 @@
-name: Check public office sources
+name: Test office refresh
 on:
   push:
     branches: [automation/office-refresh]
-    paths: ['.github/workflows/check-offices.yml']
-permissions: {}
+    paths: ['.github/workflows/check-offices.yml', 'scripts/offices.py']
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
-      - name: Check public listing links
-        run: |
-          python -m pip install -q beautifulsoup4
-          python - <<'PY'
-          from bs4 import BeautifulSoup as BS
-          from urllib.request import urlopen
-          import re
-          for office in ['nguipswich','ngukaralee']:
-              for path in ('for-sale','sold'):
-                  url='https://'+office+'.com.au/'+path+'/'
-                  d=BS(urlopen(url,timeout=25).read(),'html.parser')
-                  card=d.select_one('a.listings-grid__item-url')
-                  print('CARD',office,path,[(t.name,t.get('class',[''])[0],t.get_text(' ',strip=True)[:55]) for t in card.parent.find_all(True) if t.get('class') and t.name not in ['svg','i','path']][:45])
-                  detail=BS(urlopen(card['href'],timeout=25).read(),'html.parser')
-                  print('DETAIL',[(t.name,t.get('class',[''])[0],t.get_text(' ',strip=True)[:78]) for t in detail.select('h1,h2,h3,.listing-details__meta,.listing-details__badge,.elementor-widget-rex-listing-events,.listing-agent__name')][:18])
-                  print('GALLERY',[(t.name,str(t.get('href') or t.get('src') or '')[:124]) for t in detail.select('.elementor-widget-rex-listing-gallery a,.elementor-widget-rex-listing-gallery img')[:2]])
-          PY
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install -q lxml==5.4.0
+      - run: python3 scripts/offices.py
