@@ -212,8 +212,10 @@ def crawl(office,now):
     require(full,'No available homes at '+office)
     print('REPORT',office,len(full),'current',len(sold),'sold',sum(len(x['slots']) for x in full),'sessions',flush=True)
     return full,sold
+def same_wording(rows):
+    return len({re.sub(r'[,\s]+','',r.get('asking','')).lower() for r in rows})==1
 def collect(now):
-    found={};sold={}
+    found={};sold={};held=set()
     with ThreadPoolExecutor(max_workers=5) as pool:
         jobs={o:pool.submit(crawl,o,now) for o in OFFICES}
         results=[]
@@ -229,7 +231,11 @@ def collect(now):
             k=identity(x)
             if k in found:
                 prev=found[k]
-                require(prev['slots']==x['slots'] and prev['asking'].lower()==x['asking'].lower(),'Conflicting office copies '+k)
+                if not same_wording([prev,x]) and not prev['slots'] and not x['slots'] and prev['url']!=x['url']:
+                    print('REPORT excluding duplicate with disputed price and no inspections',k)
+                    held.add(k)
+                    continue
+                require(prev['slots']==x['slots'] and same_wording([prev,x]),'Conflicting office copies '+k)
                 for key in ['beds','baths','cars','land']:
                     require(not prev[key] or not x[key] or prev[key]==x[key],'Conflicting features '+k)
                     if not prev[key]:prev[key]=x[key]
@@ -237,6 +243,9 @@ def collect(now):
             else:found[k]=x
         for x in history:sold.setdefault(identity(x),x)
     for key in found:sold.pop(key,None)
+    for key in held:
+        require(not found[key]['slots'],'Disputed advertised inspection')
+        found.pop(key)
     return dict(at=now.isoformat(),active=list(found.values()),sold=list(sold.values()))
 def cards(now):
     from publish_data import js,get
@@ -258,7 +267,14 @@ def cards(now):
         group=[r for r in rows if identity(r)==key and (r['source']=='listing')==(key in active)]
         group.sort(key=lambda r:len(sources[urlsplit(r['url']).hostname.split('.')[0]]))
         row=group[0].copy()
-        require(len({r.get('asking','').lower() for r in group})==1,'Office price mismatch '+key)
+        if not same_wording(group):
+            print('REPORT held advertised price',key,[r.get('asking','') for r in group],flush=True)
+            row.pop('asking',None)
+        if len({urlsplit(r['url']).path for r in group})>1 and len({r['url'] for r in group})>1:
+            print('REPORT distinct adverts',key,flush=True)
+            if key in active:
+                # Exclude ambiguous simultaneous adverts from this feed.
+                continue
         for k in ('beds','baths','cars','land'):
             values=unique(group,k)
             row[k]=next(iter(values)) if len(values)==1 else None
