@@ -20,6 +20,8 @@ def listing(events='by appointment'):
     <div class="elementor-widget-rex-listing-events">'''+events+'</div></main>')
 class Source(unittest.TestCase):
     def test_units(self):
+        self.assertEqual(norm('4/49 Sample Street'),norm('4 / 49 Sample Street'))
+        self.assertNotEqual(norm('4/49 Sample Street'),norm('49 Sample Street'))
         r=parse()[0][0];self.assertEqual(r['street'],'2/3 Example Street')
         self.assertEqual(r['land'],1200)
         self.assertEqual(detail(r,listing(),NOW)['cars'],4)
