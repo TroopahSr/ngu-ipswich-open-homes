@@ -6,15 +6,17 @@ import subprocess
 AGENTS={'corey':'Corey Athanates','charli':'Charli Grace','kevin':'Kevin Rozynski','matt':'Matt Drayton'}
 def js(value):
     return json.dumps(value,ensure_ascii=False,separators=(',',':'),allow_nan=False).replace('<',r'\u003c').replace('>',r'\u003e').replace('&',r'\u0026').replace('\u2028',r'\u2028').replace('\u2029',r'\u2029')
-def pattern(name):
-    return re.compile(r'^const '+name+r'=([^\n]+);[ \t]*$',re.M)
-def get(s,k):
-    matches=pattern(k).findall(s)
-    require(len(matches)==1,'Missing or repeated declaration '+k)
-    return json.loads(matches[0])
+def span(s,k):
+    start=list(re.finditer('^const '+k+'=',s,re.M))
+    require(len(start)==1,'Missing or repeated declaration '+k)
+    i=start[0].end()
+    val,j=json.JSONDecoder().raw_decode(s,i)
+    require(s[j:j+1]==';','Invalid data block '+k)
+    return val,i,j
+def get(s,k):return span(s,k)[0]
 def edit(s,k,val):
-    get(s,k)
-    return pattern(k).sub(lambda m:'const '+k+'='+js(val)+';',s)
+    _,i,j=span(s,k)
+    return s[:i]+js(val)+s[j:]
 def team(x,name):
     return any(re.search(r'\b'+re.escape(name)+r'\b',a,re.I) for a in x['agents'])
 def rowkey(p):return identity({'street':p[1],'suburb':p[2]})
