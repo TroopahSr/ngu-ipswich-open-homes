@@ -127,7 +127,12 @@ def update(data):
             k=name.upper()+'_FEED'
             feed=get(s,k)
             selected=[r for r in live if team(r,AGENTS[name])]
-            require(selected and len(selected)*2>=len(feed['rows']),'Hold agent count '+name+' '+str(len(selected)))
+            if not selected or len(selected)*2<len(feed['rows']):
+                print('::warning::Hold agent listings for '+name+' ('+str(len(selected))+' verified), keeping previous agent data')
+                # Keep the agent-specific catalogue and sales untouched. Update
+                # only the common weekend schedule and its supporting records.
+                files[path]=s
+                continue
             feed['rows']=[dict(id=r['number'],street=r['street'],suburb=r['suburb'],price=r['asking'],beds=r['beds'],baths=r['baths'],cars=r['cars'],land=next(p[7] for p in master if p[0]==r['number']),url=r['url'],media=media[str(r['number'])],photo=photos.get(str(r['number']),''),label='Listed with '+AGENTS[name]) for r in selected]
             s=edit(s,k,feed)
         require(get(s,'INS')==ins and get(s,'P')==master and get(s,'OH_DAYS')==calendar,'Page data mismatch')
