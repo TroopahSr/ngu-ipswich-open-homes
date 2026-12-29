@@ -8,14 +8,9 @@ def read(path):
     with urllib.request.urlopen(req,timeout=20) as res:
         require(res.url.startswith(SITE),'Unexpected domain')
         return res.read().decode()
-def verify():
+def verify_once():
     feed=json.loads(Path('office-properties.json').read_text())
-    for n in range(12):
-        try:
-            if json.loads(read('office-properties.json'))==feed:break
-        except (OSError,ValueError):pass
-        time.sleep(20)
-    else:raise ValueError('No matching public feed after deployment')
+    require(json.loads(read('office-properties.json'))==feed,'Waiting for public feed')
     template=Path('index.html').read_text()
     for route in ('','corey/','charli/','matt/','kevin/'):
         s=read(route)
@@ -30,4 +25,12 @@ def verify():
             require(e.code==404,'Unexpected status')
         else:raise ValueError('Retired page active')
     print('VERIFIED public pages, inspection schedule and office feed',feed['publishedAt'])
+def verify():
+    # The feed can already be up while edge caches still serve older pages.
+    for attempt in range(13):
+        try:return verify_once()
+        except (OSError,ValueError) as exc:
+            if attempt==12:raise
+            print('Waiting for public release',attempt+1,str(exc)[:100],flush=True)
+            time.sleep(20)
 if __name__=='__main__':verify()
