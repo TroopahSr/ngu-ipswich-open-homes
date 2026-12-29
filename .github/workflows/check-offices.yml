@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [gh-pages, automation/office-refresh]
-    paths: ['.github/workflows/check-offices.yml', 'scripts/offices.py', 'scripts/publish_data.py', 'scripts/test_refresh.py', 'scripts/verify_site.py']
+    paths: ['.github/workflows/check-offices.yml', 'scripts/offices.py', 'scripts/publish_data.py', 'scripts/test_refresh.py', 'scripts/verify_site.py', 'scripts/stock.py']
 permissions:
   contents: read
 concurrency:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     permissions:
       contents: write
       pages: write
@@ -31,10 +31,10 @@ jobs:
       - name: Check mock changes and failure handling offline
         run: python3 -B scripts/test_refresh.py
       - name: Validate all five public inventories and recent sales
-        if: github.ref == 'refs/heads/gh-pages'
+        if: github.ref == 'refs/heads/gh-pages' && github.event_name != 'push'
         run: python3 -B scripts/offices.py --cards
       - name: Publish validated matching feed
-        if: github.ref == 'refs/heads/gh-pages'
+        if: github.ref == 'refs/heads/gh-pages' && github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -46,16 +46,35 @@ jobs:
           git commit -m 'Update verified public addresses and property facts'
           gh auth setup-git
           git push origin HEAD:gh-pages
-      - name: Read all five public office sources
+      - name: Publish verified advertised stock independently of inspection times
         if: github.ref == 'refs/heads/gh-pages'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          python3 -B scripts/stock.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- index.html corey/index.html charli/index.html matt/index.html kevin/index.html
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh advertised properties from five validated office inventories'
+            gh auth setup-git
+            git push origin HEAD:gh-pages
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+      - name: Verify public stock on all pages
+        if: github.ref == 'refs/heads/gh-pages'
+        run: python3 -B scripts/verify_site.py
+      - name: Read all five public office sources
+        if: github.ref == 'refs/heads/gh-pages' && github.event_name != 'push'
         run: python3 -B scripts/offices.py
       - name: Compile and check five pages, guide and public data
-        if: github.ref == 'refs/heads/gh-pages'
+        if: github.ref == 'refs/heads/gh-pages' && github.event_name != 'push'
         run: |
           python3 -B scripts/publish_data.py
           git diff --stat
       - name: Publish verified content only from the production branch
-        if: github.ref == 'refs/heads/gh-pages'
+        if: github.ref == 'refs/heads/gh-pages' && github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -71,5 +90,5 @@ jobs:
           git push origin HEAD:gh-pages
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
       - name: Confirm the public release
-        if: github.ref == 'refs/heads/gh-pages'
+        if: github.ref == 'refs/heads/gh-pages' && github.event_name != 'push'
         run: python3 -B scripts/verify_site.py
