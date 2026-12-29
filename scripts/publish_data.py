@@ -79,7 +79,7 @@ def update(data):
         if pic:photos[sid]=pic
         media[sid]=md
         land=r['land'] or 0
-        if land>=10000:land=land/10000
+        if 10000<=land<1000000 and '/' not in r['street']:land=land/10000
         elif land<100 and '/' not in r['street']:land=0
         p=[num,r['street'],r['suburb'],r['asking'],r['beds'] or 0,r['baths'] or 0,r['cars'] or 0,land,md.get('lat'),md.get('lng'),r['url'][8:],'',int(bool(md.get('plan'))),len(md.get('gn',[])),[],md.get('d','')]
         if same:p[11:13]=past[11:13];p[14:]=past[14:]
@@ -89,6 +89,12 @@ def update(data):
         rid=str(md.get('id',''))
         require(rid.isdigit() and rid not in guideids and md.get('gn') and pic,'Unverified guide media or duplicate identity')
         guideids.add(rid)
+        require(re.fullmatch(r'[A-Za-z0-9_.-]+',pic) and (Path('photos')/pic).is_file(),'No verified guide cover')
+        thumb=Path('guide/media',rid,'thumb.webp')
+        thumb.parent.mkdir(parents=True,exist_ok=True)
+        with Image.open(Path('photos')/pic) as src:
+            src.thumbnail((480,400))
+            src.convert('RGB').save(thumb,'WEBP',quality=86,exif=b'')
         slots=[]
         for date,st,en in r['slots']:
             require(date in calendar and st<en and datetime.fromisoformat(date+'T'+en+':00+10:00')>now,'Expired inspection')
