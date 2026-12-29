@@ -53,6 +53,21 @@ class Source(unittest.TestCase):
     def test_no_publication_on_failure(self):
         with patch('offices.crawl',side_effect=ValueError('office failed')):
             with self.assertRaises(ValueError):collect(NOW)
+    def test_syndication(self):
+        def office(o,now):
+            r=detail(parse()[0][0],listing(),NOW)
+            return [dict(r,office=OFFICES[o],agents=[o])],[dict(r,source='sold')]
+        with patch('offices.crawl',side_effect=office):
+            data=collect(NOW)
+            self.assertEqual(len(data['active']),1)
+            self.assertEqual(set(data['active'][0]['agents']),set(OFFICES))
+            self.assertEqual(len(data['sold']),0)
+        def conflict(o,now):
+            active,sold=office(o,now)
+            if o=='ngubooval':active[0]['asking']='Offers over $890,000'
+            return active,sold
+        with patch('offices.crawl',side_effect=conflict):
+            with self.assertRaises(ValueError):collect(NOW)
     def test_render(self):
         cwd=Path.cwd()
         with tempfile.TemporaryDirectory() as tmp:
