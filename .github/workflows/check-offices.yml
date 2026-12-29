@@ -16,23 +16,13 @@ jobs:
           from bs4 import BeautifulSoup as BS
           from urllib.request import urlopen
           import re
-          for office in ['nguipswich','nguipswichcentral','ngubooval','ngukaralee','ngubrisbanewest']:
+          for office in ['nguipswich','ngukaralee']:
               for path in ('for-sale','sold'):
-                  try:
-                      url='https://'+office+'.com.au/'+path+'/'
-                      d=BS(urlopen(url,timeout=25).read(),'html.parser')
-                      a=d.select('a[href*="/listing/"],[data-href*="/listing/"],[data-url*="/listing/"],[onclick*="/listing/"]')
-                      print('REPORT',office,path,len(a),[b.get('href') for b in d.select('a.next')][:1])
-                      if not a:
-                          print('REPORT',str(d.find(string=re.compile('Read More',re.I)).parent.parent.parent)[:400].replace('\n',' '));continue
-                      if path=='sold' or office not in ['nguipswich','ngukaralee']:continue
-                      card=a[0]
-                      print('CARD',[(t.name,t.get('class')) for t in [card,*list(card.parents)[:5]]],str(card)[:170])
-                      href=re.search(r'https://[^"\'\s]+/listing/[^"\'\s]+/',str(card))
-                      if not href:continue
-                      detail=BS(urlopen(href[0],timeout=20).read(),'html.parser')
-                      print('FIELDS',sorted({c for t in detail.find_all(class_=True) for c in t['class'] if re.search('address|street|price|bed|bath|car|land|feature|inspect|open-|agent|suburb|property-|sold|listing-|gallery',c)})[:95])
-                      print('TEXT',detail.get_text(' ',strip=True)[240:870])
-                      print('DATES',[(t.name,t.get('type'),len(t.text)) for t in detail.find_all('script') if '2026-' in t.text][:8])
-                  except Exception as e:print('REPORT',office,type(e).__name__,str(e)[:115])
+                  url='https://'+office+'.com.au/'+path+'/'
+                  d=BS(urlopen(url,timeout=25).read(),'html.parser')
+                  card=d.select_one('a.listings-grid__item-url')
+                  print('CARD',office,path,[(t.name,t.get('class',[''])[0],t.get_text(' ',strip=True)[:55]) for t in card.parent.find_all(True) if t.get('class') and t.name not in ['svg','i','path']][:45])
+                  detail=BS(urlopen(card['href'],timeout=25).read(),'html.parser')
+                  print('DETAIL',[(t.name,t.get('class',[''])[0],t.get_text(' ',strip=True)[:78]) for t in detail.select('h1,h2,h3,.listing-details__meta,.listing-details__badge,.elementor-widget-rex-listing-events,.listing-agent__name')][:18])
+                  print('GALLERY',[(t.name,str(t.get('href') or t.get('src') or '')[:124]) for t in detail.select('.elementor-widget-rex-listing-gallery a,.elementor-widget-rex-listing-gallery img')[:2]])
           PY
