@@ -37,8 +37,8 @@ def wait_turn(host,image):
     with _budget:
         now=time.monotonic()
         t=max(_next.get(host,0),_next.get('*',0),now)
-        _next['*']=t+(0.7 if image else 2.5)
-        _next[host]=t+(1 if image else 7.5)
+        _next['*']=t+(1 if image else 5.0)
+        _next[host]=t+(1 if image else 14)
     time.sleep(max(t-time.monotonic(),0))
 def pause(url,seconds):
     host=urlsplit(url).netloc
@@ -108,6 +108,11 @@ def parse_page(doc,base,kind,page):
         row=dict(street=pair[0],suburb=pair[1],url=url,source='sold' if kind=='sold' else 'listing',
                  beds=props[0],baths=props[1],cars=props[2],land=area(field(c,'item-meta__area')))
         if kind=='for-sale':
+            for src in c.xpath('.//img/@src|.//img/@data-src'):
+                cover=urljoin(base,src.split('?')[0])
+                if allowed(cover) and urlsplit(cover).netloc==CDN and re.fullmatch(r'/app/livestore/accounts/\d+/listings/\d+/images/[\w.-]+\.(?:jpg|jpeg|webp|png)',urlsplit(cover).path,re.I):
+                    row['cover']=cover
+                    break
             require(price and price!='$' and len(price)<=180,'Missing asking wording '+url)
             row['asking']=price
         rows.append(row)
