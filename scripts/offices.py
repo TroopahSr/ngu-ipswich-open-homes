@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urljoin,urlsplit
 from urllib.request import Request,build_opener,HTTPRedirectHandler
 from lxml import html
-import json,re,time,hashlib,sys
+import json,re,time,hashlib,sys,threading
 
 BNE=timezone(timedelta(hours=10))
 OFFICES=dict(zip(('nguipswich','nguipswichcentral','ngubooval','ngukaralee','ngubrisbanewest'),
@@ -31,6 +31,15 @@ class Guard(HTTPRedirectHandler):
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 # Sequential per host. Honour server backoff and stop a blocked office early.
 _next={}
+_budget=threading.Lock()
+def wait_turn(host,image):
+    # Limit combined traffic even when office domains share infrastructure.
+    with _budget:
+        now=time.monotonic()
+        t=max(_next.get(host,0),_next.get('*',0),now)
+        _next['*']=t+(0.7 if image else 2.5)
+        _next[host]=t+(1 if image else 7.5)
+    time.sleep(max(t-time.monotonic(),0))
 def pause(url,seconds):
     host=urlsplit(url).netloc
     _next[host]=max(_next.get(host,0),time.monotonic()+seconds)
@@ -39,8 +48,7 @@ def fetch(url,image=False):
     for i in range(3):
         try:
             host=urlsplit(url).netloc
-            time.sleep(max(_next.get(host,0)-time.monotonic(),i*2,0))
-            pause(url,0.8 if image else 5)
+            wait_turn(host,image)
             with build_opener(Guard()).open(Request(url,headers={'User-Agent':'IpswichOpenHomes/2.0 (+https://ipswichopenhomes.net/)'}),timeout=25) as r:
                 require(allowed(r.url) and urlsplit(r.url).path.rstrip('/')==urlsplit(url).path.rstrip('/'),'Redirected listing')
                 raw=r.read(9000001)
@@ -51,8 +59,10 @@ def fetch(url,image=False):
         except Exception as exc:
             if getattr(exc,'code',0)==429:
                 retry=exc.headers.get('Retry-After','')
-                if i or (retry and (not retry.isdigit() or int(retry)>180)):raise
-                pause(url,max(65,int(retry or 0)))
+                if i>=2 or (retry and (not retry.isdigit() or int(retry)>300)):raise
+                delay=max((100,185)[i],int(retry or 0))
+                print('REPORT',host,'rate limited, waiting',delay,'seconds',flush=True)
+                time.sleep(delay)
             if i==2 or getattr(exc,'code',0) in (401,403,404):raise
 def days(now):
     sun=now.date()+timedelta(days=(6-now.weekday())%7)
@@ -147,18 +157,20 @@ def sessions(doc,now):
             if end>now:out.add((date,start.strftime('%H:%M'),end.strftime('%H:%M')))
     require(len(out)==len({(d,s) for d,s,e in out}),'Conflicting end times')
     return sorted(out)
+def norm(s):
+    return re.sub(r'\s*([/&-])\s*',r'\1',compact(s).replace('–','-').replace('’',"'").lower())
 def detail(r,doc,now):
     for node in doc.xpath('//script|//style|//noscript'):node.drop_tree()
     body=txt(doc)
-    require(compact(r['street']).lower() in body.lower() and r['suburb'].lower() in body.lower(),'Address disagrees with listing '+r['url'])
+    require(norm(r['street']) in norm(body) and norm(r['suburb']) in norm(body),'Address disagrees with listing '+r['url'])
     if HOLD.search(field(doc,'listing-details__badge')+' '+field(doc,'listing_sale_price')):return None
     show=field(doc,'listing_sale_price') or field(doc,'sale_price')
     if show and '$' in show and '$' in r['asking']:
         require(re.sub(r'\D','',show)==re.sub(r'\D','',r['asking']),'Price conflict '+r['url'])
     for k,n in [('beds','Bedrooms?'),('baths','Bathrooms?'),('cars','Car Spaces?')]:
-        m=re.search(r'\b(\d{1,2})\s+'+n+r'\b',body[:1850],re.I)
+        m=re.search(r'\b(\d{1,2})\s+'+n+r'\b',body[:6500],re.I)
         if m:r[k]=count(m[1])
-    ar=re.search(r'Land:\s*([\d,.]+\s*(?:m²|m2|ha|sqm))',body[:1800],re.I)
+    ar=re.search(r'Land:\s*([\d,.]+\s*(?:m²|m2|ha|sqm))',body[:6500],re.I)
     if ar:r['land']=area(ar[1])
     r['slots']=sessions(doc,now)
     r['agents']=fields(doc,'listing-agent__name')
@@ -281,7 +293,8 @@ def cards(now):
         entries.append(row)
     require(len({urlsplit(r['url']).hostname for r in entries if r['source']=='listing'})==5,'Incomplete office links')
     Path('office-properties.json').write_text(js(dict(publishedAt=now.isoformat(),entries=entries))+'\n')
-    print('VERIFIED office feed',len(active),'active',len(entries)-len(active),'sold')
+    active_count=sum(1 for r in entries if r['source']=='listing')
+    print('VERIFIED office feed',active_count,'active',len(entries)-active_count,'sold')
 if __name__=='__main__':
     if '--cards' in sys.argv:
         cards(datetime.now(BNE).replace(microsecond=0))
