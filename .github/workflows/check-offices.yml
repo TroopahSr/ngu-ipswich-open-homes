@@ -1,0 +1,29 @@
+name: Check public office sources
+on:
+  push:
+    branches: [automation/office-refresh]
+    paths: ['.github/workflows/check-offices.yml']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public listing links
+        run: |
+          python3 - <<'PY'
+          from urllib.request import urlopen
+          from html.parser import HTMLParser
+          import re
+          class Links(HTMLParser):
+              def handle_starttag(self,tag,attrs):
+                  href=dict(attrs).get('href','') or ''
+                  if tag=='a' and re.search(r'/(?:for-sale|sold|buy|sell|recently-sold|property-listings|properties-for-sale|open-homes|properties|listings)/?$',href): links.add(href)
+          for office in ['nguipswich','nguipswichcentral','ngubooval','ngukaralee','ngubrisbanewest']:
+              try:
+                  with urlopen('https://'+office+'.com.au/',timeout=20) as page:
+                      links=set()
+                      Links().feed(page.read().decode('utf-8','replace'))
+                      print(office,page.status,sorted(links))
+              except Exception as e:print(office,type(e).__name__,str(e)[:100])
+          PY
