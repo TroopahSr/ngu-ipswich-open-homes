@@ -1,1 +1,0 @@
-window.GUIDE={"updatedAt":"2026-12-30T01:47:54+10:00","enquiries":{"name":"Leigh Johnson","phone":"0422 852 439","email":"leigh.j@ngurealestate.com.au","office":"NGU Ipswich"},"days":["2027-01-02","2027-01-03"],"offices":["NGU Ipswich","NGU Ipswich Central","NGU Booval","NGU Karalee","NGU Brisbane West (Forest Lake)"],"pdf":"","properties":[],"coverageVerified":true};
