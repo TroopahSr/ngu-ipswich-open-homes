@@ -13,7 +13,7 @@ OFFICES=dict(zip(('nguipswich','nguipswichcentral','ngubooval','ngukaralee','ngu
 HOSTS={x+'.com.au' for x in OFFICES}
 CDN='au-crm.cdns.rexsoftware.com'
 HOLD=re.compile(r'\b(under\s*(?:offer|contract)|unconditional|withdrawn|sold|leased|off[ -]?market|deposit taken)\b',re.I)
-STREET=r'Street(?: West| East| North| South)?|Road|Avenue|Place|Lane|Drive|Close|Court|Grove|Way|Crescent|Cresent|Parade|Circuit|Terrace|Rise|Boulevard|Esplanade|Highway|Mews|Walk|View|Trail|Chase|Link|Vista|Pass|Square|St|Rd|Dr|Ct|Cct|Pl|Ave|Cres|Pde'
+STREET=r'Street(?: West| East| North| South)?|Road|Avenue|Place|Lane|Drive|Close|Court|Grove|Way|Crescent|Cresent|Parade|Circuit|Terrace|Rise|Boulevard|Esplanade|Highway|Mews|Walk|View|Trail|Chase|Link|Vista|Pass|Square|Promenade|Gardens|Green|Outlook|Retreat|Crossing|Parkway|Approach|Ridge|Heights|Alley|Bend|Corner|Loop|Cove|St|Rd|Dr|Ct|Cct|Pl|Ave|Cres|Pde'
 def require(ok,reason):
     if not ok:raise ValueError(reason)
 def compact(s):return ' '.join(str(s or '').split())
@@ -251,7 +251,7 @@ def cards(now):
     rows=[r for source in sources.values() for r in source if r['source']!='withheld']
     active={identity(r) for r in rows if r['source']=='listing'}
     require(len(active)>=.60*len(get(Path('index.html').read_text(),'P')),'Office counts below safe threshold')
-    def unique(group):
+    def unique(group,k):
         return {r[k] for r in group if r.get(k)}
     entries=[]
     for key in sorted({identity(r) for r in rows}):
@@ -260,7 +260,7 @@ def cards(now):
         row=group[0].copy()
         require(len({r.get('asking','').lower() for r in group})==1,'Office price mismatch '+key)
         for k in ('beds','baths','cars','land'):
-            values=unique(group)
+            values=unique(group,k)
             row[k]=next(iter(values)) if len(values)==1 else None
         entries.append(row)
     require(len({urlsplit(r['url']).hostname for r in entries if r['source']=='listing'})==5,'Incomplete office links')
