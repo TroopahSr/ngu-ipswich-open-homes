@@ -29,11 +29,18 @@ class Guard(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
         require(allowed(newurl) and urlsplit(newurl).netloc==urlsplit(req.full_url).netloc,'Untrusted redirect')
         return super().redirect_request(req,fp,code,msg,headers,newurl)
+# Sequential per host. Honour server backoff and stop a blocked office early.
+_next={}
+def pause(url,seconds):
+    host=urlsplit(url).netloc
+    _next[host]=max(_next.get(host,0),time.monotonic()+seconds)
 def fetch(url,image=False):
     require(allowed(url),'Invalid source')
     for i in range(3):
         try:
-            time.sleep(.35+i*1.5)
+            host=urlsplit(url).netloc
+            time.sleep(max(_next.get(host,0)-time.monotonic(),i*2,0))
+            pause(url,0.8 if image else 5)
             with build_opener(Guard()).open(Request(url,headers={'User-Agent':'IpswichOpenHomes/2.0 (+https://ipswichopenhomes.net/)'}),timeout=25) as r:
                 require(allowed(r.url) and urlsplit(r.url).path.rstrip('/')==urlsplit(url).path.rstrip('/'),'Redirected listing')
                 raw=r.read(9000001)
@@ -42,6 +49,10 @@ def fetch(url,image=False):
                 require('html' in r.headers.get('Content-Type','').lower(),'Not HTML')
                 return html.fromstring(raw.decode('utf-8','replace'))
         except Exception as exc:
+            if getattr(exc,'code',0)==429:
+                retry=exc.headers.get('Retry-After','')
+                if i or (retry and (not retry.isdigit() or int(retry)>180)):raise
+                pause(url,max(65,int(retry or 0)))
             if i==2 or getattr(exc,'code',0) in (401,403,404):raise
 def days(now):
     sun=now.date()+timedelta(days=(6-now.weekday())%7)
@@ -108,11 +119,13 @@ def sessions(doc,now):
             s=txt(item).replace('.','').replace(',',' ')
             s=re.sub(r'(\d)(?:st|nd|rd|th)\b',r'\1',s,flags=re.I)
             d=re.search(r'\b([0-3]?\d)\s+([A-Za-z]{3,9})(?:\s+(20\d\d))?\b',s)
+            monthfirst=re.search(r'(?i)\b(Jan[a-z]*|Feb[a-z]*|Mar[a-z]*|Apr[a-z]*|May|Jun[a-z]*|Jul[a-z]*|Aug[a-z]*|Sep[a-z]*|Oct[a-z]*|Nov[a-z]*|Dec[a-z]*)\s+([0-3]?\d)\s+(20\d\d)\b',s)
             iso=re.search(r'\b(20\d\d)-(\d\d)-(\d\d)\b',s)
             numeric=re.search(r'\b(\d{1,2})/(\d{1,2})/(20\d\d)\b',s)
             clock=re.findall(r'(?<!\d)(\d{1,2}):(\d\d)\s*(am|pm)?',s,re.I)
-            require((d or iso or numeric) and len(clock)==2,'Ambiguous inspection date or time: '+s[:95])
+            require((d or iso or numeric or monthfirst) and len(clock)==2,'Ambiguous inspection date or time: '+s[:95])
             if iso:date=iso[0]
+            elif monthfirst:date=datetime(int(monthfirst[3]),datetime.strptime(monthfirst[1][:3],'%b').month,int(monthfirst[2])).date().isoformat()
             elif numeric:date=datetime.strptime(numeric[0],'%d/%m/%Y').date().isoformat()
             else:
                 month=datetime.strptime(d[2][:3],'%b').month
@@ -162,7 +175,7 @@ def detail(r,doc,now):
             if not media:media.update(id=m[2],gb='https:'+m[1],gn=[])
             if media['id']==m[2] and name not in media['gn']:media['gn'].append(name)
     return r
-def crawl(office,now):
+def inventory(office):
     base='https://'+office+'.com.au/'
     data={}
     for kind in ('for-sale','sold'):
@@ -180,21 +193,22 @@ def crawl(office,now):
     active=[x for x in data.values() if x['source']=='listing']
     sold=[x for x in data.values() if x['source']=='sold']
     require(active and sold,'Missing listing or sold data '+office)
-    for r in data.values():
-        if r['source']=='withheld':
-            require(not sessions(fetch(r['url']),now),'Public inspection without a published street')
-    full=[];errors=[]
-    def check(row):
-        try:return detail(row,fetch(row['url']),now),None
-        except Exception as exc:return None,str(exc)[:170]
-    # Bound concurrent reads per office, including during temporary site slowness.
-    with ThreadPoolExecutor(max_workers=2) as readers:
-        for row,(result,error) in zip(active,readers.map(check,active)):
-            if error is not None:
-                if len(errors)<6:print('REPORT',office,row['street'],error,flush=True)
-                errors.append(row['url'])
-            elif result:full.append(result)
-    require(not errors,'Incomplete detail checks '+office+' '+str(len(errors)))
+    print('REPORT',office,len(active),'advertised',len(sold),'sold cards',flush=True)
+    return list(data.values())
+def crawl(office,now):
+    if Path('office-cards.json').exists():data=json.loads(Path('office-cards.json').read_text())[office]
+    else:data=inventory(office)
+    full=[];sold=[r for r in data if r['source']=='sold']
+    for row in data:
+        if row['source']=='sold':continue
+        doc=fetch(row['url'])
+        if row['source']=='withheld':
+            require(not sessions(doc,now),'Public inspection without a published street')
+            continue
+        try:result=detail(row,doc,now)
+        except Exception as exc:
+            raise ValueError(row['street']+' '+str(exc)[:180]) from exc
+        if result:full.append(result)
     require(full,'No available homes at '+office)
     print('REPORT',office,len(full),'current',len(sold),'sold',sum(len(x['slots']) for x in full),'sessions',flush=True)
     return full,sold
@@ -224,7 +238,38 @@ def collect(now):
         for x in history:sold.setdefault(identity(x),x)
     for key in found:sold.pop(key,None)
     return dict(at=now.isoformat(),active=list(found.values()),sold=list(sold.values()))
+def cards(now):
+    from publish_data import js,get
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        jobs={o:pool.submit(inventory,o) for o in OFFICES}
+        sources={}
+        for office,future in jobs.items():
+            try:sources[office]=future.result()
+            except Exception as exc:print('REPORT',office,'failed:',str(exc)[:230],flush=True)
+    require(len(sources)==5,'Missing verified office grids')
+    Path('office-cards.json').write_text(js(sources))
+    rows=[r for source in sources.values() for r in source if r['source']!='withheld']
+    active={identity(r) for r in rows if r['source']=='listing'}
+    require(len(active)>=.60*len(get(Path('index.html').read_text(),'P')),'Office counts below safe threshold')
+    def unique(group):
+        return {r[k] for r in group if r.get(k)}
+    entries=[]
+    for key in sorted({identity(r) for r in rows}):
+        group=[r for r in rows if identity(r)==key and (r['source']=='listing')==(key in active)]
+        group.sort(key=lambda r:len(sources[urlsplit(r['url']).hostname.split('.')[0]]))
+        row=group[0].copy()
+        require(len({r.get('asking','').lower() for r in group})==1,'Office price mismatch '+key)
+        for k in ('beds','baths','cars','land'):
+            values=unique(group)
+            row[k]=next(iter(values)) if len(values)==1 else None
+        entries.append(row)
+    require(len({urlsplit(r['url']).hostname for r in entries if r['source']=='listing'})==5,'Incomplete office links')
+    Path('office-properties.json').write_text(js(dict(publishedAt=now.isoformat(),entries=entries))+'\n')
+    print('VERIFIED office feed',len(active),'active',len(entries)-len(active),'sold')
 if __name__=='__main__':
+    if '--cards' in sys.argv:
+        cards(datetime.now(BNE).replace(microsecond=0))
+        sys.exit(0)
     data=collect(datetime.now(BNE).replace(microsecond=0))
     Path('office-run.json').write_text(json.dumps(data,ensure_ascii=False))
     print('RESULT',len(data['active']),len(data['sold']))
