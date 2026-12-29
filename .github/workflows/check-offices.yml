@@ -30,6 +30,22 @@ jobs:
         run: python3 -m pip install -q lxml==5.4.0 Pillow==11.3.0
       - name: Check mock changes and failure handling offline
         run: python3 -B scripts/test_refresh.py
+      - name: Validate all five public inventories and recent sales
+        if: github.ref == 'refs/heads/gh-pages'
+        run: python3 -B scripts/offices.py --cards
+      - name: Publish validated matching feed
+        if: github.ref == 'refs/heads/gh-pages'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- office-properties.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Update verified public addresses and property facts'
+          gh auth setup-git
+          git push origin HEAD:gh-pages
       - name: Read all five public office sources
         if: github.ref == 'refs/heads/gh-pages'
         run: python3 -B scripts/offices.py
